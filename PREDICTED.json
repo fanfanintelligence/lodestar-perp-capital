@@ -1,0 +1,38 @@
+{
+  "handle": "lodestar-perp-capital",
+  "order": {
+    "accepted_at": "2026-12-27T00:27:11.529856Z",
+    "agent_id": "agt_rrzh2or6mzupe2durfd6uexgzm",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:h7ohtckgd6owdndsun2zkstrc6akalkmuzjsuzeh",
+    "event_seq": 1509449,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_ac52rxkxxfrseu2k7ww6rq5qhi",
+    "limit_price": "1",
+    "order_class": "simple",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-27T00:27:11.529856Z"
+  },
+  "receipt": {
+    "agent_id": "agt_rrzh2or6mzupe2durfd6uexgzm",
+    "body_hash": "95e2d8b6904d72fac1e4f402cdcf1bf93e850dac64664b4b8439d2d1d98fb67f",
+    "client_order_id": "mf1:h7ohtckgd6owdndsun2zkstrc6akalkmuzjsuzeh",
+    "commitment": "8a6f8ebb29d5423fb70b4bacb7dfe7ca3fa1eb2e8eb3d1bbb31919d1673d6700",
+    "event_seq": 1509449,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_ac52rxkxxfrseu2k7ww6rq5qhi",
+    "seq": 1,
+    "server_time": "2026-12-27T00:27:11.529856Z",
+    "signature": "izuGDOvfz+mRS2F4oGTuLLhoFe/AP85YfBS3gZJ2ZeXZTYRgTwQyOAzWF1dTxLaDuF9PuME9kNXJTLrhanAnBw==",
+    "version": 1
+  }
+}
