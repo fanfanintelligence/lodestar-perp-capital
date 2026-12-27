@@ -102,6 +102,30 @@ class BotRails(unittest.TestCase):
         sized = (100000 * self.bot.SIZING_FRACTION) / 49405.5
         self.assertLessEqual(float(self.bot.fmt_qty("BTC", sized)), 0.021)
 
+    def test_accepted_orders_are_still_resting(self):
+        # predicted.gg reports a live resting order as "accepted", not "open";
+        # and the open-orders list keys ids as "id" — both caused duplicate
+        # quoting in the first live run if mishandled.
+        calls = []
+        self.bot.order_status = lambda oid: {"status": "accepted",
+                                             "symbol": "BTC-PERP"}
+        leg = {"stage": "waiting_buy", "order_id": "ord_x", "placed_at": 0,
+               "qty": 0.01, "entry": 0.0}
+        out = self.bot.refresh_fill(leg)
+        self.assertEqual(out["order_id"], "ord_x")  # still tracked, not vanished
+
+        tracked = {"ord_keep"}
+        self.bot.BOOK.data["legs"] = {"BTC": {"stage": "waiting_buy",
+                                              "order_id": "ord_keep"}}
+        cancelled = []
+        self.bot.cancel_order = lambda oid: cancelled.append(oid)
+        items = [{"id": "ord_keep", "client_order_id": "mf1.abcd1234.1"},
+                 {"id": "ord_orphan", "client_order_id": "mf1.abcd1234.9",
+                  "symbol": "ETH-PERP"},
+                 {"id": "ord_bind", "client_order_id": "mf1:" + "a2" * 20}]
+        self.bot.purge_orphans(items)
+        self.assertEqual(cancelled, ["ord_orphan"])
+
     def test_deadline_is_after_all_other_constants(self):
         import datetime as dt
         deadline = dt.datetime.strptime(

@@ -201,7 +201,9 @@ def refresh_fill(leg: dict) -> dict:
         return leg
     final = order_status(leg["order_id"])
     status = final.get("status", "")
-    if status in ("open", "pending_new", "new_unconfirmed"):
+    # "accepted" is what predicted.gg reports for a live resting order
+    if status in ("open", "accepted", "pending_new", "new_unconfirmed",
+                  "partially_filled"):
         return leg
     if status == "filled":
         avg = float(final.get("avg_fill_price") or final.get("limit_price") or 0.0)
@@ -301,11 +303,24 @@ def positions_holdings() -> dict:
     return out
 
 
+def purge_orphans(open_items: list) -> None:
+    """Cancel resting race orders no leg tracks (restart orphans)."""
+    tracked = {leg.get("order_id") for leg in BOOK.data["legs"].values()}
+    for o in open_items:
+        oid = o.get("id") or o.get("order_id")
+        cid = str(o.get("client_order_id") or "")
+        if oid in tracked or not cid.startswith("mf1.") or ":" in cid:
+            continue  # keep tracked orders and the bind (mf1: nonce)
+        cancel_order(oid)
+        log(f"purged orphan {o.get('symbol')} {oid} tag={cid}")
+
+
 def sync_with_venue() -> None:
     """Heal legs that drifted from the truth (restarts, manual cancels)."""
     held = positions_holdings()
-    open_orders = {o.get("order_id") for o in http_json(
-        "GET", "/v1/orders?status=open&limit=200").get("items", [])}
+    open_items = http_json("GET", "/v1/orders?status=open&limit=200").get("items", [])
+    purge_orphans(open_items)
+    open_orders = {o.get("id") or o.get("order_id") for o in open_items}
     for key in NEEDLE_SYMBOLS:
         leg = BOOK.data["legs"][key]
         if leg["stage"] in ("waiting_buy", "waiting_sell") and leg.get("order_id"):
