@@ -188,7 +188,11 @@ def place_leg(symbol_key: str, side: str, price: float, qty: float,
     }
     reply = http_json("POST", "/v1/orders", payload)
     accepted = reply.get("order") or {}
-    log(f"placed {side} {payload['qty']} {symbol_key} @ {payload['limit_price']} tag={tag}")
+    # venue returns the id under "id" (receipt carries it as "order_id")
+    if not accepted.get("order_id"):
+        accepted["order_id"] = accepted.get("id")
+    log(f"placed {side} {payload['qty']} {symbol_key} @ {payload['limit_price']} "
+        f"tag={tag} oid={accepted.get('order_id')}")
     return accepted
 
 
