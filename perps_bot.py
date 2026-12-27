@@ -163,7 +163,9 @@ class Book:
 
 
 def order_status(order_id: str) -> dict:
-    return http_json("GET", f"/v1/orders/{order_id}").get("order", {})
+    reply = http_json("GET", f"/v1/orders/{order_id}")
+    # GET returns the order bare; POST wraps it in {"order": ...}
+    return reply.get("order", reply)
 
 
 def cancel_order(order_id: str) -> None:
