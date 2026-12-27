@@ -48,9 +48,15 @@ KILL_SWITCH_DROP = 0.015
 DEADLINE_ISO = "2027-01-02T23:48:00Z"
 
 INSTRUMENT = {s: f"{s}-PERP.HYPERLIQUID" for s in NEEDLE_SYMBOLS}
-TICKS = {"BTC": "0.1", "ETH": "0.01", "SOL": "0.0001"}
 QTY_DP = {"BTC": 5, "ETH": 4, "SOL": 2}
-PRICE_DP = {"BTC": 1, "ETH": 2, "SOL": 4}
+
+
+def price_dp(price: float) -> int:
+    """Hyperliquid prices perps to 5 significant figures (observed: BTC-PERP
+    rejects anything finer than $1 around 49k). Return decimal places."""
+    if price <= 0:
+        return 2
+    return max(0, 4 - int(math.floor(math.log10(price))))
 
 HERE = Path(__file__).resolve().parent
 STATE_DIR = Path(os.environ.get("PERPS_STATE_DIR", HERE.parent / "perps-week-state"))
@@ -121,8 +127,9 @@ def perp_equity() -> float:
     return float(acct.get("cash") or 0.0)
 
 
-def fmt_price(sym: str, value: float) -> str:
-    return f"{value:.{PRICE_DP[sym]}f}"
+def fmt_price(sym: str, value: float, ref: float | None = None) -> str:
+    dp = price_dp(ref if ref and ref > 0 else value)
+    return f"{value:.{dp}f}"
 
 
 def fmt_qty(sym: str, value: float) -> str:
@@ -166,7 +173,8 @@ def cancel_order(order_id: str) -> None:
         log(f"cancel {order_id} ignored: {err}")
 
 
-def place_leg(symbol_key: str, side: str, price: float, qty: float) -> dict:
+def place_leg(symbol_key: str, side: str, price: float, qty: float,
+              ref: float | None = None) -> dict:
     tag = BOOK.next_tag()
     payload = {
         "client_order_id": tag,
@@ -175,7 +183,7 @@ def place_leg(symbol_key: str, side: str, price: float, qty: float) -> dict:
         "side": side,
         "type": "limit",
         "qty": fmt_qty(symbol_key, qty),
-        "limit_price": fmt_price(symbol_key, price),
+        "limit_price": fmt_price(symbol_key, price, ref),
         "time_in_force": "gtc",
     }
     reply = http_json("POST", "/v1/orders", payload)
@@ -224,7 +232,7 @@ def run_leg(symbol_key: str, mid: float, equity: float, halted: bool) -> None:
         qty = (equity * SIZING_FRACTION) / max(price, 1e-9)
         if float(fmt_qty(symbol_key, qty)) <= 0.0:
             return
-        accepted = place_leg(symbol_key, "buy", price, qty)
+        accepted = place_leg(symbol_key, "buy", price, qty, ref=mid)
         leg.update(stage="waiting_buy", order_id=accepted.get("order_id"),
                    ref_mid=mid, placed_at=time.time(),
                    qty=float(fmt_qty(symbol_key, qty)))
@@ -247,7 +255,7 @@ def run_leg(symbol_key: str, mid: float, equity: float, halted: bool) -> None:
                 return
             cancel_order(leg["order_id"])
             leg["order_id"] = None
-        accepted = place_leg(symbol_key, "sell", want, leg["qty"])
+        accepted = place_leg(symbol_key, "sell", want, leg["qty"], ref=mid)
         leg.update(stage="waiting_sell", order_id=accepted.get("order_id"),
                    ref_mid=mid, placed_at=time.time())
     elif leg["stage"] == "waiting_sell":

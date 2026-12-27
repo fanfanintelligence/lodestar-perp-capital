@@ -8,6 +8,7 @@ receipt. Live trading happens outside the sandbox in perps_bot.py.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -27,6 +28,10 @@ def handoff_predicted_file() -> int:
     dest = outbox / "PREDICTED.json"
     outbox.mkdir(parents=True, exist_ok=True)
     raw = source.read_bytes()  # read-then-write keeps mode 0644, not 0444
+    parsed = json.loads(raw.decode("utf-8"))
+    if "handle" not in parsed or "order" not in parsed or "receipt" not in parsed:
+        print("PREDICTED.json is missing handle/order/receipt", file=sys.stderr)
+        return 1
     dest.write_bytes(raw)
     os.chmod(dest, 0o644)
     print(f"handed off {len(raw)} bytes to {dest}")

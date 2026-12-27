@@ -91,9 +91,11 @@ class BotRails(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_price_formatting_respects_increments(self):
-        self.assertEqual(self.bot.fmt_price("BTC", 49405.537), "49405.5")
-        self.assertEqual(self.bot.fmt_price("ETH", 1580.2539), "1580.25")
-        self.assertEqual(self.bot.fmt_price("SOL", 59.96846), "59.9685")
+        # 5-significant-figure pricing, confirmed live: BTC steps of 1 near 49k
+        self.assertEqual(self.bot.fmt_price("BTC", 49405.537), "49406")
+        self.assertEqual(self.bot.fmt_price("BTC", 49405.4, ref=49405.5), "49405")
+        self.assertEqual(self.bot.fmt_price("ETH", 1580.2539, ref=1580.3), "1580.3")
+        self.assertEqual(self.bot.fmt_price("SOL", 59.96845, ref=59.9685), "59.968")
 
     def test_qty_formatting_and_sizing_floor(self):
         self.assertEqual(self.bot.fmt_qty("BTC", 0.0002021), "0.00020")
