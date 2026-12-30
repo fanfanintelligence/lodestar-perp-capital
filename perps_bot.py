@@ -43,6 +43,7 @@ QUOTE_OFFSET = 0.0020    # buy 20 bps under mid
 TARGET_PROFIT = 0.0045   # exit at entry + 45 bps (fees ~1-2 bps each side)
 REQUOTE_DRIFT = 0.0015   # re-quote resting orders after 15 bps mid drift
 MAX_AGE_SECONDS = 90     # heartbeats older than this get re-priced
+STALE_EXIT_SECONDS = 600  # after this, a long stuck under target exits at mid
 SIZING_FRACTION = 0.010  # position notional <= 1% of perp domain equity
 KILL_SWITCH_DROP = 0.015
 DEADLINE_ISO = "2027-01-02T23:48:00Z"
@@ -248,6 +249,7 @@ def run_leg(symbol_key: str, mid: float, equity: float, halted: bool) -> None:
         if not leg.get("order_id"):
             if leg.get("filled_price"):
                 leg["entry"] = leg.pop("filled_price")
+                leg["entry_at"] = time.time()
                 leg["stage"] = "long"
                 BOOK.save()
                 run_leg(symbol_key, mid, equity, halted)  # quote the exit now
@@ -255,7 +257,11 @@ def run_leg(symbol_key: str, mid: float, equity: float, halted: bool) -> None:
                 leg["stage"] = "flat"  # canceled/vanished without fill: re-arm
     elif leg["stage"] == "long":
         target = leg["entry"] * (1.0 + TARGET_PROFIT)
-        want = max(target, mid)  # never rest the exit under the market
+        stale = (time.time() - leg.get("entry_at", leg.get("placed_at", 0.0))
+                 > STALE_EXIT_SECONDS) and mid < target
+        # never rest the exit under the market; a stale long steps the exit
+        # down to mid so the leg clears and rotation resumes at current levels
+        want = mid if stale else max(target, mid)
         if leg.get("order_id"):
             age = time.time() - leg.get("placed_at", 0.0)
             drifted = abs(mid - leg["ref_mid"]) / max(mid, 1e-9) > REQUOTE_DRIFT
@@ -263,11 +269,26 @@ def run_leg(symbol_key: str, mid: float, equity: float, halted: bool) -> None:
                 return
             cancel_order(leg["order_id"])
             leg["order_id"] = None
+        if stale:
+            log(f"stale exit {symbol_key}: entry={leg['entry']} mid={mid} "
+                f"target={target:.1f} -> selling at mid to reset")
         accepted = place_leg(symbol_key, "sell", want, leg["qty"], ref=mid)
         leg.update(stage="waiting_sell", order_id=accepted.get("order_id"),
                    ref_mid=mid, placed_at=time.time())
     elif leg["stage"] == "waiting_sell":
-        if not leg.get("order_id"):
+        if leg.get("order_id"):
+            # aged resting exit: hand back to the long stager, which decides
+            # target-vs-mid and re-places (fixes down-trend deadlock where a
+            # sell resting above market never requoted, 2026-12-27 stall)
+            age = time.time() - leg.get("placed_at", 0.0)
+            drifted = abs(mid - leg.get("ref_mid", mid)) / max(mid, 1e-9) > REQUOTE_DRIFT
+            if age >= MAX_AGE_SECONDS or drifted:
+                cancel_order(leg["order_id"])
+                leg["order_id"] = None
+                leg["stage"] = "long"
+                BOOK.save()
+                run_leg(symbol_key, mid, equity, halted)
+        elif not leg.get("order_id"):
             proceeds = leg.pop("filled_price", None)
             leg["stage"] = "flat"
             leg["qty"] = 0.0
@@ -342,7 +363,9 @@ def sync_with_venue() -> None:
                 if leg.get("order_id"):
                     cancel_order(leg["order_id"])
                 BOOK.data["legs"][key] = {"stage": "long", "order_id": None,
-                                          "qty": qty, "entry": mark, "placed_at": 0.0}
+                                          "qty": qty, "entry": mark,
+                                          "entry_at": time.time(),
+                                          "placed_at": 0.0}
     BOOK.save()
 
 
