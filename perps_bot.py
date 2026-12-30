@@ -286,6 +286,11 @@ def run_leg(symbol_key: str, mid: float, equity: float, halted: bool) -> None:
                 cancel_order(leg["order_id"])
                 leg["order_id"] = None
                 leg["stage"] = "long"
+                # legacy legs carried across restarts lack entry_at; seed it
+                # with the resting sell's placed_at so the stale-exit age clock
+                # exists (SOL leg froze at +2.5% OTM, 2026-12-30)
+                if not leg.get("entry_at"):
+                    leg["entry_at"] = leg.get("placed_at") or time.time()
                 BOOK.save()
                 run_leg(symbol_key, mid, equity, halted)
         elif not leg.get("order_id"):
